@@ -372,38 +372,20 @@ describe('SiigoService: recibos de pago', () => {
   describe('número escrito a mano', () => {
     const set = (n: string, confirm?: boolean) => service.setReceiptNumber('p314', 'comp-1', n, confirm);
 
-    it('entre los repetidos, guarda el que se firmó', async () => {
-      for (let i = 0; i < 5; i++) siigo.add();
-      expect(await set(' rp-2-324 ')).toMatchObject({ success: true, receiptNumber: 'RP-2-324' });
-      expect(row()).toMatchObject({ siigoReceiptNumber: 'RP-2-324', siigoReceiptId: siigo.receipts[2].id });
-    });
-
-    it('rechaza un número inexistente, de otra cédula o de otra compra, aunque se confirme', async () => {
-      siigo.add({ supplier: { identification: '999' } });
-      const used = siigo.add();
-      rows.push({ ...basePurchase, id: 'p2', consecutive: '320', siigoReceiptNumber: used.name });
-      await expect(set('RP-2-999', true)).rejects.toThrow('no existe');
-      await expect(set('RP-2-322', true)).rejects.toThrow('otra cédula');
-      await expect(set('RP-2-323', true)).rejects.toThrow('compra 320');
-      expect(row().siigoReceiptNumber).toBeNull();
-    });
-
-    it('pide confirmar si el valor o la fecha no coinciden', async () => {
-      siigo.add({ payment: { value: 29000000 }, date: '2026-12-01' });
-      const res = await set('RP-2-322');
-      expect(res.status).toBe('NEEDS_CONFIRMATION');
-      expect(res.message).toMatch(/valor[^]*fecha/);
-      expect(row().siigoReceiptNumber).toBeNull();
-      expect((await set('RP-2-322', true)).success).toBe(true);
-    });
-
-    it('con Siigo caído permite guardarlo solo si se confirma', async () => {
+    it('lo guarda de una vez sin consultar Siigo, aunque esté caído', async () => {
       siigo.listFails = true;
-      expect((await set('RP-2-324')).status).toBe('NEEDS_CONFIRMATION');
-      expect(row().siigoReceiptNumber).toBeNull();
-      expect((await set('RP-2-324', true)).success).toBe(true);
+      const fetchSpy = jest.spyOn(globalThis, 'fetch');
+      fetchSpy.mockClear();
+      expect(await set(' rp-2-324 ')).toMatchObject({ success: true, receiptNumber: 'RP-2-324' });
+      expect(fetchSpy).not.toHaveBeenCalled();
       expect(row()).toMatchObject({ siigoReceiptNumber: 'RP-2-324', siigoReceiptId: null });
       expect((await sync()).status).toBe('ALREADY_LINKED');
+    });
+
+    it('rechaza un número que ya tiene otra compra, aunque se confirme', async () => {
+      rows.push({ ...basePurchase, id: 'p2', consecutive: '320', siigoReceiptNumber: 'RP-2-323' });
+      await expect(set('RP-2-323', true)).rejects.toThrow('compra 320');
+      expect(row().siigoReceiptNumber).toBeNull();
     });
 
     it('corrige un número mal enlazado, con confirmación', async () => {

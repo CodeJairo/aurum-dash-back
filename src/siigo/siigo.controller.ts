@@ -65,7 +65,7 @@ export class SiigoController {
     );
   }
 
-  /** Último recurso: guarda el número de RP escrito a mano. No modifica nada en Siigo. */
+  /** Guarda el número de RP escrito a mano, sin consultar ni modificar Siigo. */
   @Post('purchases/:id/receipt-number')
   @Roles(Role.ADMIN)
   async setReceiptNumber(

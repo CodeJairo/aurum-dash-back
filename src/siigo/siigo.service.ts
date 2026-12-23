@@ -596,8 +596,8 @@ export class SiigoService {
   }
 
   /**
-   * Último recurso de soporte: guarda el número de RP escrito a mano (o corrige uno mal enlazado).
-   * Si Siigo responde, el recibo debe existir y ser de la misma cédula. No modifica nada en Siigo.
+   * Guarda el número de RP escrito a mano por soporte (o corrige uno mal enlazado). No consulta Siigo,
+   * para que funcione aunque esté caído: quien lo escribe responde por el número.
    */
   async setReceiptNumber(
     purchaseId: string,
@@ -625,54 +625,21 @@ export class SiigoService {
         );
       }
 
-      const warnings: string[] = [];
-      let receiptId: string | null = null;
-      const config = await this.getCompanyConfig(companyId);
-      let receipts: any[] | null = null;
-      try {
-        receipts = await this.listAllReceipts(config, companyId);
-      } catch {
-        warnings.push('Siigo no responde y no se pudo comprobar que el recibo exista ni de quién es.');
-      }
-      if (receipts) {
-        const found = receipts
-          .map((r) => this.toMatch(r))
-          .find((r) => r.number.toUpperCase() === receiptNumber);
-        if (!found) {
-          throw new HttpException(`El ${receiptNumber} no existe en Siigo. Revisa el número.`, HttpStatus.CONFLICT);
-        }
-        const doc = (purchase.vendorDoc || '').replace(/[^\d]/g, '');
-        if (found.identification && found.identification !== doc) {
-          throw new HttpException(
-            `El ${receiptNumber} es de otra cédula en Siigo (${found.identification}). Revisa el número.`,
-            HttpStatus.CONFLICT,
-          );
-        }
-        if (!found.identification) warnings.push('Siigo no informó la cédula de este recibo.');
-        if (found.value === null || Math.round(found.value) !== this.purchaseValue(purchase)) {
-          warnings.push(
-            `El valor en Siigo es ${found.value === null ? 'desconocido' : `$ ${found.value.toLocaleString('es-CO')}`} y el de la compra es $ ${this.purchaseValue(purchase).toLocaleString('es-CO')}.`,
-          );
-        }
-        if (found.date !== this.purchaseDateStr(purchase)) {
-          warnings.push(`La fecha en Siigo es ${found.date || 'desconocida'} y la de la compra es ${this.purchaseDateStr(purchase)}.`);
-        }
-        receiptId = found.id;
-      }
-      if (previous) warnings.push(`Se reemplazará el ${previous} que tiene ahora la compra.`);
-
-      if (warnings.length > 0 && !confirm) {
-        return { success: false, status: 'NEEDS_CONFIRMATION', message: warnings.join('\n') };
+      if (previous && !confirm) {
+        return {
+          success: false,
+          status: 'NEEDS_CONFIRMATION',
+          message: `Se reemplazará el ${previous} que tiene ahora la compra.`,
+        };
       }
 
-      await this.persistReceipt(purchase, receiptId, receiptNumber);
+      await this.persistReceipt(purchase, null, receiptNumber);
       this.logger.log(
-        `Soporte (${actorId ?? 'desconocido'}) puso a mano ${receiptNumber} en la compra ${purchase.consecutive || purchase.id} (antes: ${previous ?? 'ninguno'}, id anterior: ${purchase.siigoReceiptId ?? '-'}). ${warnings.join(' ')}`,
+        `Soporte (${actorId ?? 'desconocido'}) puso a mano ${receiptNumber} en la compra ${purchase.consecutive || purchase.id} (antes: ${previous ?? 'ninguno'}, id anterior: ${purchase.siigoReceiptId ?? '-'}), sin comprobar en Siigo`,
       );
       return {
         success: true,
         status: 'LINKED',
-        receiptId: receiptId ?? undefined,
         receiptNumber,
         message: `La compra quedó con el recibo ${receiptNumber}.`,
       };

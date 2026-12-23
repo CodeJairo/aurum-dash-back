@@ -5,7 +5,7 @@ export class SetSiigoReceiptNumberDto {
   @Matches(/^\s*RP-\d+-\d+\s*$/i, { message: 'Escribe el número como aparece en Siigo, por ejemplo RP-2-322.' })
   receiptNumber: string;
 
-  /** Confirma guardar aunque no se pueda verificar, haya diferencias o se reemplace otro número. */
+  /** Confirma reemplazar el número que ya tiene la compra. */
   @IsOptional()
   @IsBoolean({ message: 'La confirmación no es válida.' })
   confirm?: boolean;
